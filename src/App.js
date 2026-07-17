@@ -1,56 +1,41 @@
-// src/App.js
 import React, { useState } from "react";
-import { View, Text, Button, StyleSheet } from "react-native";
-import * as Device from "expo-device";
-import * as Location from "expo-location";
+import { View, Text, Button, StyleSheet, ActivityIndicator } from "react-native";
+import { getDeviceId } from "./services/device";
+import { getLocation } from "./services/location";
+import { getDateTime } from "./services/time";
+import { enviarFichada } from "./services/api";
 
 export default function App() {
   const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(false); // corregí la typo
 
-  const marcarFichaje = async () => {
+  const marcarFichada = async (tipoFichada) => {
+    setLoading(true);
     try {
-      // 1. Obtener ID del dispositivo
-      const deviceId = Device.osBuildId || Device.modelName;
+      const deviceId = getDeviceId();
+      const { lat, lng } = await getLocation();
+      const { fechaStr, horaStr } = getDateTime();
 
-      // 2. Pedir permisos de ubicación
-      let { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") {
-        setStatus("Permiso de ubicación denegado");
-        return;
-      }
-
-      // 3. Obtener ubicación actual
-      let location = await Location.getCurrentPositionAsync({});
-      const lat = location.coords.latitude;
-      const lng = location.coords.longitude;
-
-      // 4. Obtener fecha y hora
-      const fecha = new Date();
-      const fechaStr = fecha.toLocaleDateString();
-      const horaStr = fecha.toLocaleTimeString();
-
-      // 5. Enviar datos a Google Sheets (endpoint de Apps Script)
-      await fetch("TU_URL_WEBAPP", {
-        method: "POST",
-        body: JSON.stringify({
-          deviceId,
-          fecha: fechaStr,
-          hora: horaStr,
-          lat,
-          lng,
-        }),
-      });
-
-      setStatus("Fichaje enviado correctamente");
+      const ok = await enviarFichada(tipoFichada, deviceId, fechaStr, horaStr, lat, lng);
+      setStatus(ok ? `Fichada de ${tipoFichada} de ${fechaStr} enviada` : "Error al enviar fichada");
     } catch (error) {
       setStatus("Error: " + error.message);
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <View style={styles.container}>
-      <Text>{status}</Text>
-      <Button title="Marcar Fichaje" onPress={marcarFichaje} />
+      {loading ? (
+        <ActivityIndicator size="large" color="#0000ff" />
+      ) : (
+        <>
+          <Text>{status}</Text>
+          <Button title="Marcar Entrada" onPress={() => marcarFichada("Entrada")} />
+          <Button title="Marcar Salida" onPress={() => marcarFichada("Salida")} />
+        </>
+      )}
     </View>
   );
 }
@@ -60,5 +45,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    gap: 10,
   },
 });
